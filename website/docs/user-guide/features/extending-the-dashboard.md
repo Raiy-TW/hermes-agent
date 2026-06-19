@@ -420,6 +420,18 @@ Refresh the dashboard — your tab appears in the nav bar, after **Skills**.
 If you prefer JSX, use any bundler (esbuild, Vite, rollup) with React as an external and IIFE output. The only hard requirement is that the final file is a single JS file loadable via `<script>`. React is never bundled; it comes from `SDK.React`.
 :::
 
+### Electron desktop compatibility
+
+The Electron desktop app uses the same discovery endpoint, static asset endpoint, manifest fields, and `window.__HERMES_PLUGIN_SDK__` globals as the web dashboard. A normal plugin tab keeps its declared `tab.path`: a manifest path of `/my-plugin` is `/my-plugin` in both clients, including deep links. `tab.position`, `tab.hidden`, integrity hashes, CSS loading, and `tab.override` are also honoured by the desktop loader.
+
+Desktop overrides can replace its native routes: `/`, `/skills`, `/messaging`, `/artifacts`, `/settings`, `/command-center`, `/cron`, `/profiles`, and `/agents`. A manifest must use a desktop route for `tab.override`; dashboard-only routes have no desktop equivalent.
+
+The desktop shell supports these slots: `backdrop`, `header-left`, `header-right`, `header-banner`, `sidebar`, `pre-main`, `post-main`, `footer-left`, `footer-right`, and `overlay`. Dashboard page-scoped slots such as `sessions:top` and `analytics:bottom` are intentionally unsupported in desktop and emit a console warning instead of silently doing nothing, because desktop pages do not share the dashboard's page structure.
+
+The dashboard backend's `GET /api/dashboard/plugins/rescan` endpoint remains available to desktop clients. The desktop loader exposes a refresh action to its host code, but current desktop UI does not yet ship a plugin-management/rescan screen; restart the desktop app after installing a plugin. A dedicated management UI belongs in a follow-up, not in a plugin bundle.
+
+For a cross-host plugin, feature-detect `window.__HERMES_PLUGIN_SDK__.capabilities` before registering optional UI. Desktop reports `host: "desktop"`, `tabs.directPath`, `tabs.hidden`, `tabs.position`, the exact supported `slots`, and `overrideRoutes`. `managementUi` is currently `false`; do not assume a desktop plugin-management screen exists. The capability object and its arrays are immutable, so a plugin can safely read them once during initialization.
+
 ### Directory layout
 
 ```
