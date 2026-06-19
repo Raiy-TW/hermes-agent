@@ -8,6 +8,7 @@ export const ARTIFACTS_ROUTE = '/artifacts'
 export const CRON_ROUTE = '/cron'
 export const PROFILES_ROUTE = '/profiles'
 export const AGENTS_ROUTE = '/agents'
+export const PLUGINS_ROUTE = '/plugins'
 
 export type AppView =
   | 'agents'
@@ -16,6 +17,7 @@ export type AppView =
   | 'command-center'
   | 'cron'
   | 'messaging'
+  | 'plugin'
   | 'profiles'
   | 'settings'
   | 'skills'
@@ -50,7 +52,8 @@ export const APP_ROUTES = [
 ] as const satisfies readonly AppRoute[]
 
 const APP_VIEW_BY_PATH = new Map<string, AppView>(APP_ROUTES.map(route => [route.path, route.view]))
-const RESERVED_PATHS: ReadonlySet<string> = new Set(APP_ROUTES.map(route => route.path))
+const RESERVED_PATHS: ReadonlySet<string> = new Set([...APP_ROUTES.map(route => route.path), PLUGINS_ROUTE])
+const RESERVED_PLUGIN_SEGMENTS: ReadonlySet<string> = new Set(APP_ROUTES.map(route => route.path.replace(/^\//, '')))
 
 // Views that render as a full-screen modal card (OverlayView) over the shell.
 // While one is open the app's titlebar control clusters must hide so they don't
@@ -65,8 +68,12 @@ export function isNewChatRoute(pathname: string): boolean {
   return pathname === NEW_CHAT_ROUTE
 }
 
-export function routeSessionId(pathname: string): string | null {
-  if (!pathname.startsWith(SESSION_ROUTE_PREFIX) || RESERVED_PATHS.has(pathname)) {
+export function routeSessionId(pathname: string, pluginPaths: readonly string[]): string | null {
+  if (
+    !pathname.startsWith(SESSION_ROUTE_PREFIX) ||
+    RESERVED_PATHS.has(pathname) ||
+    routePluginPath(pathname, pluginPaths)
+  ) {
     return null
   }
 
@@ -79,8 +86,50 @@ export function sessionRoute(sessionId: string): string {
   return `${SESSION_ROUTE_PREFIX}${encodeURIComponent(sessionId)}`
 }
 
-export function appViewForPath(pathname: string): AppView {
-  if (isNewChatRoute(pathname) || routeSessionId(pathname)) {
+export function validatePluginRoutePath(path: string): string | null {
+  const normalized = path
+    .trim()
+    .replace(/^\/+/, '')
+    .replace(/^plugins\/+/, '')
+    .replace(/\/+$/, '')
+
+  if (!normalized) {
+    return null
+  }
+
+  const [firstSegment] = normalized.split('/')
+
+  if (!firstSegment || RESERVED_PLUGIN_SEGMENTS.has(firstSegment)) {
+    return null
+  }
+
+  return normalized
+}
+
+export function pluginRoute(path: string): null | string {
+  const normalized = validatePluginRoutePath(path)
+
+  return normalized ? `/${normalized}` : null
+}
+
+export function routePluginPath(pathname: string, pluginPaths: readonly string[]): string | null {
+  const normalized = validatePluginRoutePath(pathname)
+
+  if (!normalized) {
+    return null
+  }
+
+  const route = `/${normalized}`
+
+  return pluginPaths.includes(route) ? normalized : null
+}
+
+export function appViewForPath(pathname: string, pluginPaths: readonly string[]): AppView {
+  if (routePluginPath(pathname, pluginPaths)) {
+    return 'plugin'
+  }
+
+  if (isNewChatRoute(pathname) || routeSessionId(pathname, pluginPaths)) {
     return 'chat'
   }
 

@@ -142,6 +142,12 @@ export const zhHant = defineLocale({
     }
   },
 
+  plugins: {
+    loading: '載入中',
+    loadFailed: '無法載入此外掛程式指令碼。',
+    notRegistered: '外掛程式指令碼未註冊頁面。'
+  },
+
   titlebar: {
     hideSidebar: '隱藏側邊欄',
     showSidebar: '顯示側邊欄',

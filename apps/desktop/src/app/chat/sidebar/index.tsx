@@ -43,6 +43,9 @@ import { profileColor } from '@/lib/profile-color'
 import { sessionMatchesSearch } from '@/lib/session-search'
 import { normalizeSessionSource, sessionSourceLabel } from '@/lib/session-source'
 import { cn } from '@/lib/utils'
+import { buildSidebarNavigationItems, isPluginNavigationItemActive } from '@/plugins/navigation'
+import { PluginSlot } from '@/plugins/slots'
+import type { PluginManifest } from '@/plugins/types'
 import { $cronJobs } from '@/store/cron'
 import {
   $panesFlipped,
@@ -298,8 +301,10 @@ function useSortableBindings(id: string) {
 }
 
 interface ChatSidebarProps extends React.ComponentProps<typeof Sidebar> {
+  activeRoute?: string
   currentView: AppView
   onNavigate: (item: SidebarNavItem) => void
+  pluginManifests?: PluginManifest[]
   onLoadMoreSessions: () => void
   onLoadMoreProfileSessions?: (profile: string) => Promise<void> | void
   onLoadMoreMessaging?: (platform: string) => Promise<void> | void
@@ -312,8 +317,10 @@ interface ChatSidebarProps extends React.ComponentProps<typeof Sidebar> {
 }
 
 export function ChatSidebar({
+  activeRoute = '',
   currentView,
   onNavigate,
+  pluginManifests = [],
   onLoadMoreSessions,
   onLoadMoreProfileSessions,
   onLoadMoreMessaging,
@@ -400,6 +407,7 @@ export function ChatSidebar({
   }, [])
 
   const activeSidebarSessionId = currentView === 'chat' ? selectedSessionId : null
+  const sidebarNavItems = useMemo(() => buildSidebarNavigationItems(SIDEBAR_NAV, pluginManifests), [pluginManifests])
 
   const dndSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -533,6 +541,7 @@ export function ChatSidebar({
 
     if (!next.length && agentOrderIds.length) {
       setSidebarSessionOrderIds([])
+
       return
     }
 
@@ -810,13 +819,14 @@ export function ChatSidebar({
         <SidebarGroup className="shrink-0 p-0 pb-2 pt-[calc(var(--titlebar-height)+0.375rem)]">
           <SidebarGroupContent>
             <SidebarMenu className="gap-px">
-              {SIDEBAR_NAV.map(item => {
+              {sidebarNavItems.map(item => {
                 const isInteractive = Boolean(item.action) || Boolean(item.route)
 
                 const active =
                   (item.id === 'skills' && currentView === 'skills') ||
                   (item.id === 'messaging' && currentView === 'messaging') ||
-                  (item.id === 'artifacts' && currentView === 'artifacts')
+                  (item.id === 'artifacts' && currentView === 'artifacts') ||
+                  isPluginNavigationItemActive(item, activeRoute)
 
                 const isNewSession = item.id === 'new-session'
 
@@ -872,6 +882,8 @@ export function ChatSidebar({
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+
+        <PluginSlot name="sidebar" />
 
         {contentVisible && showSessionSections && (
           <div className="shrink-0 px-2 pb-1 pt-1">

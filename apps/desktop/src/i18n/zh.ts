@@ -142,6 +142,12 @@ export const zh: Translations = {
     }
   },
 
+  plugins: {
+    loading: '加载中',
+    loadFailed: '无法加载此插件脚本。',
+    notRegistered: '插件脚本未注册页面。'
+  },
+
   titlebar: {
     hideSidebar: '隐藏侧边栏',
     showSidebar: '显示侧边栏',

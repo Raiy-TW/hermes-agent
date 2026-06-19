@@ -21,6 +21,9 @@ import {
   normalizeSessionSource
 } from '../lib/session-source'
 import { latestSessionTodos } from '../lib/todos'
+import { PluginOverrideHost, PluginRouteHost, usePlugins } from '../plugins'
+import { pluginManifestsToNavigationItems } from '../plugins/navigation'
+import { PluginSlot } from '../plugins/slots'
 import { setCronFocusJobId, setCronJobs } from '../store/cron'
 import {
   $panesFlipped,
@@ -54,8 +57,8 @@ import {
   $gatewayState,
   $messages,
   $messagingSessions,
-  $resumeFailedSessionId,
   $resumeExhaustedSessionId,
+  $resumeFailedSessionId,
   $selectedStoredSessionId,
   $sessions,
   $workingSessionIds,
@@ -105,7 +108,20 @@ import { ModelVisibilityOverlay } from './model-visibility-overlay'
 import { RightSidebarPane } from './right-sidebar'
 import { $terminalTakeover } from './right-sidebar/store'
 import { PersistentTerminal, TerminalSlot } from './right-sidebar/terminal/persistent'
-import { CRON_ROUTE, NEW_CHAT_ROUTE, routeSessionId, sessionRoute, SETTINGS_ROUTE } from './routes'
+import {
+  AGENTS_ROUTE,
+  ARTIFACTS_ROUTE,
+  COMMAND_CENTER_ROUTE,
+  CRON_ROUTE,
+  MESSAGING_ROUTE,
+  NEW_CHAT_ROUTE,
+  pluginRoute,
+  PROFILES_ROUTE,
+  routeSessionId,
+  sessionRoute,
+  SETTINGS_ROUTE,
+  SKILLS_ROUTE
+} from './routes'
 import { SessionPickerOverlay } from './session-picker-overlay'
 import { SessionSwitcher } from './session-switcher'
 import { useContextSuggestions } from './session/hooks/use-context-suggestions'
@@ -193,6 +209,27 @@ export function DesktopController() {
   const queryClient = useQueryClient()
   const location = useLocation()
   const navigate = useNavigate()
+  const { discovering: pluginsDiscovering, loading: pluginsLoading, manifests: pluginManifests } = usePlugins()
+
+  const pluginNavItems = useMemo(() => pluginManifestsToNavigationItems(pluginManifests), [pluginManifests])
+
+  const pluginRoutePaths = useMemo(() => {
+    const paths: string[] = []
+
+    for (const manifest of pluginManifests) {
+      if (manifest.tab.override) {
+        continue
+      }
+
+      const path = pluginRoute(manifest.tab.path)
+
+      if (path) {
+        paths.push(path)
+      }
+    }
+
+    return paths
+  }, [pluginManifests])
 
   const busyRef = useRef(false)
   const creatingSessionRef = useRef(false)
@@ -215,7 +252,7 @@ export function DesktopController() {
   // hover-reveal overlay becomes the way in. Restores once it's wide again.
   const narrowViewport = useMediaQuery(SIDEBAR_COLLAPSE_MEDIA_QUERY)
 
-  const routedSessionId = routeSessionId(location.pathname)
+  const routedSessionId = routeSessionId(location.pathname, pluginRoutePaths)
   const routeToken = `${location.pathname}:${location.search}:${location.hash}`
   const routeTokenRef = useRef(routeToken)
   routeTokenRef.current = routeToken
@@ -234,7 +271,7 @@ export function DesktopController() {
     profilesOpen,
     settingsOpen,
     toggleCommandCenter
-  } = useOverlayRouting()
+  } = useOverlayRouting(pluginRoutePaths)
 
   const terminalSidebarOpen = chatOpen && terminalTakeover
 
@@ -921,6 +958,7 @@ export function DesktopController() {
 
   const sidebar = (
     <ChatSidebar
+      activeRoute={location.pathname}
       currentView={currentView}
       onArchiveSession={sessionId => void archiveSession(sessionId)}
       onDeleteSession={sessionId => void removeSession(sessionId)}
@@ -939,6 +977,7 @@ export function DesktopController() {
           .then(() => refreshCronJobs())
           .catch(() => undefined)
       }}
+      pluginManifests={pluginManifests}
     />
   )
 
@@ -969,60 +1008,81 @@ export function DesktopController() {
       <UpdatesOverlay />
       <GatewayConnectingOverlay />
       <BootFailureOverlay />
-      <CommandPalette />
+      <CommandPalette pluginNavItems={pluginNavItems} />
       <SessionSwitcher />
 
       {settingsOpen && (
         <Suspense fallback={null}>
-          <SettingsView
-            gateway={gatewayRef.current}
-            onClose={closeOverlayToPreviousRoute}
-            onConfigSaved={() => {
-              void refreshHermesConfig()
-              void refreshCurrentModel()
-              void queryClient.invalidateQueries({ queryKey: ['model-options'] })
-            }}
-            onMainModelChanged={(provider, model) => {
-              setCurrentProvider(provider)
-              setCurrentModel(model)
-              updateModelOptionsCache(provider, model, true)
-              void refreshCurrentModel()
-              void queryClient.invalidateQueries({ queryKey: ['model-options'] })
-            }}
+          <PluginOverrideHost
+            fallback={
+              <SettingsView
+                gateway={gatewayRef.current}
+                onClose={closeOverlayToPreviousRoute}
+                onConfigSaved={() => {
+                  void refreshHermesConfig()
+                  void refreshCurrentModel()
+                  void queryClient.invalidateQueries({ queryKey: ['model-options'] })
+                }}
+                onMainModelChanged={(provider, model) => {
+                  setCurrentProvider(provider)
+                  setCurrentModel(model)
+                  updateModelOptionsCache(provider, model, true)
+                  void refreshCurrentModel()
+                  void queryClient.invalidateQueries({ queryKey: ['model-options'] })
+                }}
+              />
+            }
+            manifests={pluginManifests}
+            route={SETTINGS_ROUTE}
           />
         </Suspense>
       )}
 
       {commandCenterOpen && (
         <Suspense fallback={null}>
-          <CommandCenterView
-            initialSection={commandCenterInitialSection}
-            onClose={closeOverlayToPreviousRoute}
-            onDeleteSession={removeSession}
-            onNavigateRoute={path => navigate(path)}
-            onOpenSession={sessionId => navigate(sessionRoute(sessionId))}
+          <PluginOverrideHost
+            fallback={
+              <CommandCenterView
+                initialSection={commandCenterInitialSection}
+                onClose={closeOverlayToPreviousRoute}
+                onDeleteSession={removeSession}
+                onNavigateRoute={path => navigate(path)}
+                onOpenSession={sessionId => navigate(sessionRoute(sessionId))}
+              />
+            }
+            manifests={pluginManifests}
+            route={COMMAND_CENTER_ROUTE}
           />
         </Suspense>
       )}
 
       {agentsOpen && (
         <Suspense fallback={null}>
-          <AgentsView onClose={closeOverlayToPreviousRoute} />
+          <PluginOverrideHost
+            fallback={<AgentsView onClose={closeOverlayToPreviousRoute} />}
+            manifests={pluginManifests}
+            route={AGENTS_ROUTE}
+          />
         </Suspense>
       )}
 
       {cronOpen && (
         <Suspense fallback={null}>
-          <CronView
-            onClose={closeOverlayToPreviousRoute}
-            onOpenSession={sessionId => navigate(sessionRoute(sessionId))}
+          <PluginOverrideHost
+            fallback={<CronView onClose={closeOverlayToPreviousRoute} onOpenSession={sessionId => navigate(sessionRoute(sessionId))} />}
+            manifests={pluginManifests}
+            route={CRON_ROUTE}
           />
         </Suspense>
       )}
 
       {profilesOpen && (
         <Suspense fallback={null}>
-          <ProfilesView onClose={closeOverlayToPreviousRoute} />
+          <PluginOverrideHost
+            fallback={<ProfilesView onClose={closeOverlayToPreviousRoute} />}
+            manifests={pluginManifests}
+            route={PROFILES_ROUTE}
+          />
         </Suspense>
       )}
     </>
@@ -1153,13 +1213,24 @@ export function DesktopController() {
         </Pane>
       )}
       <PaneMain>
+        <PluginSlot name="pre-main" />
         <Routes>
-          <Route element={chatView} index />
-          <Route element={chatView} path=":sessionId" />
+          <Route element={<PluginOverrideHost fallback={chatView} manifests={pluginManifests} route={NEW_CHAT_ROUTE} />} index />
+          {pluginRoutePaths.map(path => (
+            <Route element={<PluginRouteHost loading={pluginsLoading} manifests={pluginManifests} />} key={path} path={path.slice(1)} />
+          ))}
+          <Route
+            element={pluginsDiscovering ? <PluginRouteHost loading manifests={pluginManifests} /> : chatView}
+            path=":sessionId"
+          />
           <Route
             element={
               <Suspense fallback={null}>
-                <SkillsView setStatusbarItemGroup={setStatusbarItemGroup} />
+                <PluginOverrideHost
+                  fallback={<SkillsView setStatusbarItemGroup={setStatusbarItemGroup} />}
+                  manifests={pluginManifests}
+                  route={SKILLS_ROUTE}
+                />
               </Suspense>
             }
             path="skills"
@@ -1167,7 +1238,11 @@ export function DesktopController() {
           <Route
             element={
               <Suspense fallback={null}>
-                <MessagingView setStatusbarItemGroup={setStatusbarItemGroup} />
+                <PluginOverrideHost
+                  fallback={<MessagingView setStatusbarItemGroup={setStatusbarItemGroup} />}
+                  manifests={pluginManifests}
+                  route={MESSAGING_ROUTE}
+                />
               </Suspense>
             }
             path="messaging"
@@ -1175,11 +1250,16 @@ export function DesktopController() {
           <Route
             element={
               <Suspense fallback={null}>
-                <ArtifactsView setStatusbarItemGroup={setStatusbarItemGroup} />
+                <PluginOverrideHost
+                  fallback={<ArtifactsView setStatusbarItemGroup={setStatusbarItemGroup} />}
+                  manifests={pluginManifests}
+                  route={ARTIFACTS_ROUTE}
+                />
               </Suspense>
             }
             path="artifacts"
           />
+          <Route element={<PluginRouteHost loading={pluginsLoading} manifests={pluginManifests} />} path="*" />
           <Route element={null} path="cron" />
           <Route element={null} path="profiles" />
           <Route element={null} path="settings" />
@@ -1189,6 +1269,7 @@ export function DesktopController() {
           <Route element={<LegacySessionRedirect />} path="sessions/:sessionId" />
           <Route element={<Navigate replace to={NEW_CHAT_ROUTE} />} path="*" />
         </Routes>
+        <PluginSlot name="post-main" />
       </PaneMain>
       {/*
         Order within a side maps to column order. Default (rail on the right):

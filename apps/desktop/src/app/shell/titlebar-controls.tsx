@@ -7,6 +7,7 @@ import { Codicon } from '@/components/ui/codicon'
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
+import { PluginSlot } from '@/plugins/slots'
 import { $hapticsMuted, toggleHapticsMuted } from '@/store/haptics'
 import { toggleKeybindPanel } from '@/store/keybinds'
 import {
@@ -141,7 +142,12 @@ export function TitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
   // visually own the window. These control clusters are `fixed` at a higher
   // z-index than the overlay card, so they'd otherwise bleed over it — hide them
   // and let the overlay's own chrome (close button, drag region) take over.
-  if (isOverlayView(appViewForPath(location.pathname))) {
+  // Passing [] for pluginPaths is safe: without the real set a plugin path
+  // classifies as 'chat' here (not 'plugin'), and neither 'chat' nor 'plugin'
+  // is an overlay view, so isOverlayView is false either way. Overlay routes
+  // are fixed built-ins, never plugin routes. Threading the real set would
+  // mean polluting the shared shell with plugin state for no behavior change.
+  if (isOverlayView(appViewForPath(location.pathname, []))) {
     return null
   }
 
@@ -161,6 +167,7 @@ export function TitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
           .map(tool => (
             <TitlebarToolButton key={tool.id} navigate={navigate} tool={tool} />
           ))}
+        <PluginSlot name="header-left" />
       </div>
 
       {/*
@@ -186,6 +193,7 @@ export function TitlebarControls({ leftTools = [], tools = [], onOpenSettings }:
         aria-label={t.shell.appControls}
         className="fixed right-(--titlebar-tools-right) top-(--titlebar-controls-top) z-70 flex flex-row items-center justify-end gap-x-1 pointer-events-auto select-none [-webkit-app-region:no-drag]"
       >
+        <PluginSlot name="header-right" />
         {visibleSystemToolsBeforeSettings.map(tool => (
           <TitlebarToolButton key={tool.id} navigate={navigate} tool={tool} />
         ))}

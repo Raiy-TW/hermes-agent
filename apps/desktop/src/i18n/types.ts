@@ -159,6 +159,12 @@ export interface Translations {
     }
   }
 
+  plugins: {
+    loading: string
+    loadFailed: string
+    notRegistered: string
+  }
+
   titlebar: {
     hideSidebar: string
     showSidebar: string
